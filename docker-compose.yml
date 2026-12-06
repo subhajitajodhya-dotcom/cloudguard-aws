@@ -7,7 +7,7 @@ services:
     command: pytest -q
   lint:
     build: { context: ., dockerfile: docker/Dockerfile.dev }
-    command: ruff check app scripts
+    command: ruff check --no-cache app scripts
   web:
     image: nginx:1.27-alpine
     ports: ["8080:80"]
