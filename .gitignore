@@ -21,3 +21,5 @@ credentials
 frontend/config.js.local
 
 !terraform/envs/*.tfvars
+
+.coverage
