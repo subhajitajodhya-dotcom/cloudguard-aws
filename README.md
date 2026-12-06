@@ -1,67 +1,77 @@
-
-
-
 <div align="center">
 
 # 🛡️ CloudGuard
 
 ### Serverless AWS Security Posture Scanner
 
-Find security misconfigurations in your AWS account, see them live on a dashboard, and fix them with approval.
+Finds security misconfigurations in an AWS account, streams them to a live dashboard,
+and emails you only when something **new and serious** appears.
 
-![Status](https://img.shields.io/badge/status-in%20progress-orange?style=for-the-badge)
-![AWS](https://img.shields.io/badge/AWS-232F3E?style=for-the-badge&logo=amazonaws&logoColor=white)
-![Terraform](https://img.shields.io/badge/Terraform-7B42BC?style=for-the-badge&logo=terraform&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
+[![CI](https://github.com/subhajitajodhya-dotcom/cloudguard-aws/actions/workflows/ci.yml/badge.svg)](https://github.com/subhajitajodhya-dotcom/cloudguard-aws/actions/workflows/ci.yml)
+![Tests](https://img.shields.io/badge/tests-47%20passing-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-89%25-brightgreen)
+![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
+![Terraform](https://img.shields.io/badge/IaC-Terraform-7B42BC?logo=terraform&logoColor=white)
+![AWS](https://img.shields.io/badge/AWS-serverless-232F3E?logo=amazonaws&logoColor=white)
+![OIDC](https://img.shields.io/badge/CI%20to%20AWS-OIDC%2C%20no%20stored%20keys-success)
+
+[Screenshots](#-screenshots) · [Architecture](#-architecture) · [Quick start](#-quick-start) · [Design decisions](#-engineering-highlights) · [Docs](#-documentation)
+
+<br>
+
+<img src="screenshots/dashboard.png" alt="CloudGuard admin dashboard" width="900">
 
 </div>
 
 ---
 
-> 🚧 **Project status:** CloudGuard is being built step by step. This README describes the design and shows what is done and what is next. The checklist in [Roadmap](#-roadmap) is updated as each part is finished.
+## At a glance
 
-## 📖 Table of Contents
-
-- [Why CloudGuard](#-why-cloudguard)
-- [Features](#-features)
-- [Architecture](#-architecture)
-- [Tech Stack](#-tech-stack)
-- [Security Checks](#-security-checks)
-- [API Design](#-api-design)
-- [Authentication and Roles](#-authentication-and-roles)
-- [Planned Folder Structure](#-planned-folder-structure)
-- [Roadmap](#-roadmap)
-- [Getting Started](#-getting-started)
-- [Related Project](#-related-project)
-- [Author](#-author)
+| | |
+|---|---|
+| **What it is** | A deployed, serverless security scanner for AWS with a real-time dashboard |
+| **First real scan** | 15 findings in a sandbox account: 1 critical, 7 high, 4 medium, 3 low (score 26/100) |
+| **Rules** | 11 checks across S3, network, IAM and account settings, each with a fix suggestion |
+| **Infrastructure** | 89 AWS resources created by Terraform, with remote state and locking |
+| **Quality** | 47 automated tests, about 89% coverage, enforced in CI (build fails under 85%) |
+| **Delivery** | GitHub Actions deploys to AWS through OIDC. No AWS keys are stored in GitHub |
+| **Cost** | Pay-per-use. A demo costs cents, and `terraform destroy` removes everything |
 
 ---
 
-## 🎯 Why CloudGuard
+## Why CloudGuard
 
-Most cloud security problems are not clever attacks. They are simple misconfigurations: a public storage bucket, a firewall open to the world, or an access key nobody rotated.
+Most cloud breaches are not clever attacks. They are simple misconfigurations: a public bucket, a firewall open to the world, a root account with access keys, an access key nobody rotated.
 
-Recent industry research on AWS accounts found weak IAM controls, missing public access protection on S3 and unrotated access keys to be very common ([2026 Cloud Security Index](https://cloudsecurityalliance.org/blog/2026/09/04/2026-cloud-security-index-how-risk-differs-across-aws-azure-and-google-cloud-csa)).
-
-CloudGuard checks for these problems automatically, shows the results in real time, and keeps a history so you can see whether your security is improving.
+CloudGuard checks for these problems automatically, shows them live, and keeps a history so you can see whether your security is improving.
 
 ---
 
-## ✨ Features
+## Features
 
-- 🔍 **Automated scans** of an AWS account on a schedule or on demand
-- 🔐 **Login with roles**: `admin` can approve fixes, `viewer` can only read
-- 🌐 **REST API** for findings, scans and fixes
-- ⚡ **WebSocket API** that pushes scan progress and new findings to the dashboard live
-- 📊 **Dashboard** with a security score and findings by severity
-- 🔔 **Email alerts** for high-severity findings
-- 🏗️ **Everything created with Terraform**, with separate `dev` and `prod` environments
-- 🚀 **CI/CD** with GitHub Actions: test, scan, plan and deploy
-- 🐳 **Docker** for local development and CI builds
-- 🧩 **Rule plug-in design**: a new security check is one small file
-- 🏢 **Multi-account scanning** by assuming a read-only role *(planned)*
+- **11 security rules** with severity, explanation and remediation for every finding
+- **Security score** from 0 to 100 (each open finding subtracts LOW 1, MEDIUM 3, HIGH 7, CRITICAL 10)
+- **Finding lifecycle**: `open` → `resolved` (an admin accepts it) or `fixed` (a later scan no longer sees it)
+- **Live dashboard**: scan progress and new findings arrive over a WebSocket, with no refresh
+- **Role-based access**: `admin` can scan and resolve, `viewer` is read-only
+- **Smart alerts**: Step Functions and SNS email you only when a scan finds *new* HIGH or CRITICAL problems
+- **Multi-account**: a scan can assume a read-only role in another account (allow-listed)
+- **Scheduled and on-demand scans** through EventBridge and SQS
+- **Plug-in rules**: a new check is one small function
+
+---
+
+## 📸 Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><b>Live scan updates</b><br><img src="screenshots/live-feed.png" alt="Live feed"></td>
+    <td width="50%"><b>Viewer role (read-only)</b><br><img src="screenshots/viewer.png" alt="Viewer role"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>CI on every push</b><br><img src="screenshots/ci-green.png" alt="CI runs"></td>
+  </tr>
+</table>
 
 ---
 
@@ -69,183 +79,221 @@ CloudGuard checks for these problems automatically, shows the results in real ti
 
 ```mermaid
 flowchart LR
-    USER["👤 User<br/>admin or viewer"] --> CF["CloudFront + S3<br/>Dashboard"]
-    USER -- "login" --> COG["Cognito<br/>JWT tokens"]
-    CF -- "REST + token" --> REST["API Gateway<br/>REST API"]
-    CF -- "live updates" --> WS["API Gateway<br/>WebSocket API"]
+  U[Browser] -->|HTTPS| CF[CloudFront + private S3]
+  U -->|REST + JWT| HA[API Gateway HTTP API]
+  U <-->|WebSocket + JWT| WA[API Gateway WebSocket]
+  HA --> API[Lambda: api]
+  API --> DB[(DynamoDB)]
+  API -->|scan job| Q[SQS] --> W[Lambda: worker]
+  EB[EventBridge schedule] --> Q
+  Q -. 3 failures .-> DLQ[Dead-letter queue]
+  W -->|read-only calls| AWS[(Your AWS account)]
+  W --> DB
+  W -->|push events| WA
+  W --> SF[Step Functions] --> SNS[SNS email]
+  COG[Cognito users + groups] -.-> HA
+  COG -.-> WAUTH[Lambda: WS authorizer] -.-> WA
+  CW[CloudWatch logs + alarms] -.-> SNS
+```
 
-    REST --> API["Lambda<br/>API handlers"]
-    API --> DDB[("DynamoDB<br/>findings + connections")]
-    API --> SQS["SQS<br/>scan jobs"]
+**A scan, end to end:** an admin clicks *Scan now* → the API queues a job on SQS and answers `202` immediately → the worker Lambda runs every rule with read-only permissions → findings are written to DynamoDB and pushed to the browser over the WebSocket → if new HIGH or CRITICAL findings exist, Step Functions sends an email through SNS. Failed jobs retry three times and then land in a dead-letter queue.
 
-    EB["EventBridge<br/>schedule"] --> SQS
-    SQS --> SCAN["Lambda<br/>scanner rules"]
-    SCAN -- "read-only checks" --> AWS["AWS account<br/>S3, IAM, EC2, VPC"]
-    SCAN --> DDB
-    SCAN --> SF["Step Functions<br/>review workflow"]
-    SF --> SNS["SNS<br/>email alerts"]
-    SCAN -- "push result" --> WS
+**Stack:** Lambda (Python 3.12) · API Gateway (HTTP and WebSocket) · DynamoDB · Cognito · SQS · SNS · EventBridge · Step Functions · S3 · CloudFront · CloudWatch · Terraform · GitHub Actions · Docker
 
-    CW["CloudWatch<br/>logs and alarms"] -.-> SCAN
-    CW -.-> API
+---
+
+## 🔒 Security checks
+
+| ID | Check | Severity |
+|---|---|---|
+| S3-001 | Bucket without Block Public Access | HIGH |
+| S3-002 | Bucket allows plain HTTP | MEDIUM |
+| NET-001 | Sensitive port open to the internet | HIGH / CRITICAL |
+| NET-002 | Subnet auto-assigns public IPs | LOW |
+| IAM-001 | Access key older than 90 days | MEDIUM |
+| IAM-002 | Policy attached directly to a user | LOW |
+| IAM-003 | User has AdministratorAccess | HIGH |
+| IAM-004 | Console user without MFA | HIGH |
+| ACC-001 | Root account has access keys | CRITICAL |
+| ACC-002 | Root account has no MFA | CRITICAL |
+| ACC-003 | No active CloudTrail | HIGH |
+
+**Adding a rule takes one function and one test.** It is registered automatically:
+
+```python
+@rule("NET-002", "Subnet does not hand out public IPs by default")
+def subnet_public_ip(ctx: ScanContext) -> list[Finding]:
+    findings = []
+    for region in ctx.regions:
+        for subnet in ctx.client("ec2", region).describe_subnets()["Subnets"]:
+            if subnet.get("MapPublicIpOnLaunch") and not subnet.get("DefaultForAz"):
+                findings.append(Finding(rule_id="NET-002", severity="LOW", ...))
+    return findings
 ```
 
 ---
 
-## 🛠️ Tech Stack
+## 🧠 Engineering highlights
 
-| Area | Tool |
-|---|---|
-| Compute | AWS Lambda (Python) |
-| APIs | API Gateway (REST and WebSocket) |
-| Data | DynamoDB |
-| Auth | Amazon Cognito (JWT) |
-| Messaging | SQS, SNS, EventBridge, Step Functions |
-| Frontend hosting | S3 and CloudFront |
-| Monitoring | CloudWatch |
-| Infrastructure as Code | Terraform |
-| Containers | Docker, Docker Compose |
-| CI/CD | GitHub Actions (OIDC login, no stored AWS keys) |
-| Security tooling | Trivy, Terraform security checks, secret scanning |
+| Decision | Why | Trade-off |
+|---|---|---|
+| **Serverless only** (no VPC, NAT, RDS, EKS) | Near-zero cost, nothing to patch | Lambda limit of 15 minutes per scan |
+| **SQS between API and worker** | The API answers instantly with 202, with retries and a dead-letter queue | The result arrives later, so the dashboard uses a WebSocket |
+| **Stable finding ID** (hash of account, rule, resource, region) | Scans are idempotent: running twice never duplicates | A renamed resource looks like "new" plus "fixed" |
+| **"Fixed" only for trusted rules and regions** | A permission error must never hide a real problem | A little more bookkeeping |
+| **A broken rule never stops a scan** | One failing check should not blind the others | Errors are reported per scan |
+| **One IAM role per Lambda, scanner is read-only** | Small blast radius | More Terraform |
+| **GitHub OIDC instead of access keys** | No long-lived credentials in GitHub | One-time bootstrap |
+| **Single DynamoDB table** | One table, pay per request, TTL for connections | All findings share one partition (fine for thousands) |
 
----
+More detail: [docs/DECISIONS.md](docs/DECISIONS.md)
 
-## 🔒 Security Checks
-
-CloudGuard starts with checks for common AWS misconfigurations. Each check is one rule with a severity and a fix suggestion.
-
-| Area | Check |
-|---|---|
-| **S3** | Block Public Access is enabled |
-| **S3** | Bucket policy enforces HTTPS |
-| **Network** | Security groups do not allow `0.0.0.0/0` on sensitive ports (SSH, RDP, databases) |
-| **Network** | Subnets do not auto-assign public IPs without a reason |
-| **IAM** | Access keys are rotated within 90 days |
-| **IAM** | Policies are attached to groups or roles, not directly to users |
-| **IAM** | No wildcard (`*`) admin policies on users |
-| **Account** | Root account has no active access keys |
-| **Logging** | A CloudTrail trail is enabled |
-
-> The list grows as new rules are added. Rules marked in the [Roadmap](#-roadmap) are the ones implemented so far.
+**A real debugging story.** The first deploy from GitHub failed with `Not authorized to perform sts:AssumeRoleWithWebIdentity`. The role's trust policy looked correct. Printing the actual OIDC token claims showed that GitHub puts the owner and repository IDs into the `sub` claim (`repo:OWNER@ID/REPO@ID:environment:dev`), and that jobs using a GitHub environment send an `environment:` subject. The trust policy was extended to accept exactly those subjects for this repository and nothing else.
 
 ---
 
-## 🔌 API Design
+## 🔑 Security model
 
-**REST API** (planned endpoints, all require a valid token)
-
-| Method | Path | Role | What it does |
-|---|---|---|---|
-| `GET` | `/findings` | viewer, admin | List findings, filter by severity |
-| `GET` | `/findings/{id}` | viewer, admin | Details and fix suggestion |
-| `POST` | `/scans` | admin | Start a scan now |
-| `GET` | `/scans/{id}` | viewer, admin | Scan status |
-| `POST` | `/findings/{id}/resolve` | admin | Approve or mark a finding resolved |
-| `GET` | `/score` | viewer, admin | Current security score |
-
-**WebSocket API** (planned events)
-
-| Event | When it is sent |
-|---|---|
-| `scan.started` | A scan begins |
-| `finding.created` | A new finding is stored |
-| `scan.completed` | A scan finishes, with a summary |
-
----
-
-## 🔑 Authentication and Roles
-
-- Users sign in through **Amazon Cognito** and receive a JWT token.
-- The REST API verifies the token on every request.
-- The WebSocket connection is checked when it opens.
-- Cognito **groups** decide what a user may do:
+- **Authentication:** Amazon Cognito issues JWTs. There is no self sign-up, passwords need 12 or more characters, and MFA is optional.
+- **Authorization:** the REST API checks the token **and** the role on every route. The WebSocket token is verified in a Lambda authorizer (RS256 signature, issuer, expiry, token type, app id and group). `alg: none` and tokens from other apps are rejected, and this is tested.
+- **Least privilege:** every Lambda has its own IAM role. The scanner role contains only read actions.
+- **CI trust:** the deploy role can only be assumed by this repository, from `main`, pull requests, or the `dev` environment.
+- **Confused-deputy protection:** another account's role is scanned only if it is in the `allowed_role_arns` allow-list.
+- **Frontend:** a private S3 bucket reachable only through CloudFront.
+- **Accepted scanner findings are documented, not hidden.** See `.trivyignore` for each one and the reason.
 
 | Role | Can do |
 |---|---|
 | `viewer` | Read findings, scans and the score |
-| `admin` | Everything a viewer can, plus start scans and approve fixes |
-
-- Each Lambda function has its own **least-privilege IAM role**.
-- The scanner uses **read-only** permissions.
-- GitHub Actions deploys through **OIDC**, so no AWS access keys are stored in the repository.
+| `admin` | Everything a viewer can, plus start scans and resolve findings |
 
 ---
 
-## 📂 Planned Folder Structure
+## 🔌 API
+
+All routes require a valid token. Full spec: [docs/openapi.yaml](docs/openapi.yaml)
+
+| Route | Role | Purpose |
+|---|---|---|
+| `GET /me` | any | Who am I, my roles |
+| `GET /findings?severity=&status=` | viewer | List findings |
+| `GET /findings/{id}` | viewer | One finding, with how to fix it |
+| `POST /findings/{id}/resolve` | admin | Accept a finding with a note |
+| `POST /scans` | admin | Queue a scan (returns 202) |
+| `GET /scans`, `GET /scans/{id}` | viewer | Scan history |
+| `GET /score` | viewer | Score and counts |
+
+WebSocket events: `scan.started`, `finding.created`, `scan.completed`, `scan.failed`
+
+---
+
+## ✅ Testing and CI/CD
+
+```mermaid
+flowchart LR
+  P[Push or PR] --> L[ruff lint]
+  L --> T[pytest + moto<br/>coverage gate 85%]
+  T --> V[terraform fmt + validate]
+  V --> S[Trivy scan]
+  S -->|merge to main| D[Deploy via OIDC]
+  D --> PL[terraform plan] --> A[terraform apply]
+```
+
+- **47 tests** with pytest and moto cover the rules, API roles, JWT edge cases, the worker and idempotency. No real AWS account is touched.
+- **Coverage** is about 89% of the API and scanner code. The build fails below 85%.
+- **Trivy** scans the repository for vulnerabilities, misconfigurations and secrets.
+- **Docker Compose** runs the same tests and lint in a container: `docker compose run --rm test` and `docker compose run --rm lint`.
+
+---
+
+## 🚀 Quick start
+
+**Needs:** an AWS account, AWS CLI configured, Terraform 1.6+, Python 3.10+. Full guide with troubleshooting: [docs/DEPLOY.md](docs/DEPLOY.md)
+
+```powershell
+# 1. Tests
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+pytest -q --cov=app/api --cov=app/scanner --cov-fail-under=85
+
+# 2. Bootstrap once: state bucket, lock table, GitHub login role
+cd terraform\bootstrap
+terraform init
+terraform apply
+cd ..\..
+
+# 3. Build and deploy
+python scripts\package.py
+cd terraform
+terraform init -backend-config="bucket=<state_bucket from step 2>"
+terraform apply "-var-file=envs/dev.tfvars" "-var=alert_email=you@example.com"
+cd ..
+
+# 4. Create your login (password: 12 or more characters)
+.\scripts\create_user.ps1 -PoolId <user_pool_id> -Email you@example.com -Group admin
+```
+
+Open the `dashboard_url` output, sign in, and click **Scan now**. Confirm the SNS email to receive alerts.
+
+**Deploy from GitHub (optional):** add the secrets `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET` and `ALERT_EMAIL`, and create an environment named `dev`. Every push to `main` that changes `app/`, `terraform/` or `frontend/` then deploys through OIDC.
+
+**Clean up:**
+
+```powershell
+cd terraform
+terraform destroy "-var-file=envs/dev.tfvars" "-var=alert_email=you@example.com"
+cd bootstrap
+terraform destroy
+```
+
+---
+
+## 📂 Project structure
 
 ```
 cloudguard-aws/
-├── app/                 # Lambda code: API handlers and scanner rules
-│   ├── api/
-│   ├── scanner/
-│   │   └── rules/       # one file per security check
+├── app/
+│   ├── api/            # REST handlers, worker, WebSocket, auth, store
+│   ├── scanner/        # runner, registry, models
+│   │   └── rules/      # one file per area: s3, network, iam, account
 │   └── tests/
-├── frontend/            # Dashboard
-├── terraform/           # Infrastructure (modules, dev and prod)
-├── docker/              # Local development setup
-├── .github/workflows/   # CI/CD pipelines
-├── docs/                # Architecture, design decisions, runbook, API spec
+├── frontend/           # dashboard (HTML, CSS, JS)
+├── terraform/          # infrastructure, envs/dev.tfvars, envs/prod.tfvars, bootstrap/
+├── docker/             # development image
+├── scripts/            # Lambda packaging, user creation
 ├── screenshots/
-└── README.md
+├── .github/workflows/  # ci.yml, deploy.yml
+└── docs/               # DEPLOY.md, DECISIONS.md, openapi.yaml
 ```
 
 ---
 
-## 🗺️ Roadmap
+## ⚠️ Limitations
 
-**Week 1: Foundation**
-- [ ] AWS free tier checked, budget alert set
-- [ ] Repository created, project structure added
-- [ ] Local app running with Docker Compose
+- Scans one account per request, with a fixed rule set. It is not a replacement for AWS Security Hub or AWS Config.
+- Findings live in one DynamoDB partition, which is fine for thousands of findings, not millions.
+- Login uses the Cognito password flow. A production system should use the hosted UI with PKCE.
+- The CI deploy role is broad (PowerUserAccess plus IAM limited to `cloudguard-*` roles) and should be tightened for production.
 
-**Week 2: Backend**
-- [ ] Terraform: DynamoDB, Lambda, REST API
-- [ ] First scanner rules (S3 and security groups)
-- [ ] Findings stored and returned by the API
+## 🗺️ Next
 
-**Week 3: Security and real time**
-- [ ] IAM rules (keys, policies, root account)
-- [ ] Cognito login with `admin` and `viewer` roles
-- [ ] WebSocket live updates
-
-**Week 4: Delivery**
-- [ ] CI/CD with GitHub Actions (test, scan, plan, deploy)
-- [ ] Dashboard
-- [ ] CloudWatch dashboard and alarms
-
-**Week 5 and 6: Quality layer**
-- [ ] Unit tests for every rule, with a coverage badge
-- [ ] Reliability: retries, dead-letter queue, safe re-runs
-- [ ] Multi-account scanning
-- [ ] Design notes, runbook and API spec
-- [ ] Demo video and screenshots
+More rules (KMS key rotation, RDS public access, EBS encryption) · Cognito hosted UI with PKCE · tighter deploy role · separate `prod` state · AWS WAF in front of CloudFront · demo video
 
 ---
 
-## 🚀 Getting Started
+## 📚 Documentation
 
-Setup instructions will be added once the first working version is deployed.
+| Doc | What is in it |
+|---|---|
+| [docs/DEPLOY.md](docs/DEPLOY.md) | Step-by-step deploy, cleanup and troubleshooting |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Design decisions, trade-offs and known gaps |
+| [docs/openapi.yaml](docs/openapi.yaml) | REST API specification |
 
----
+## 🔗 Related project
 
-## 🔗 Related Project
-
-[**Cloud Cost Optimization on AWS**](https://github.com/subhajitajodhya-dotcom/cloud-cost-optimization-aws): Terraform, Docker, Prometheus, Grafana and PowerShell automation to monitor and reduce AWS cost.
-
-CloudGuard complements it: that project optimizes cost and monitors infrastructure, and CloudGuard secures it.
-
----
+[**Cloud Cost Optimization on AWS**](https://github.com/subhajitajodhya-dotcom/cloud-cost-optimization-aws): Terraform, Docker, Prometheus, Grafana and PowerShell automation to monitor and reduce AWS cost. CloudGuard complements it: that project optimizes cost and monitors infrastructure, and CloudGuard secures it.
 
 ## 👨‍💻 Author
 
-**Subhajit Dey**
-
-[![GitHub](https://img.shields.io/badge/GitHub-subhajitajodhya--dotcom-181717?style=for-the-badge&logo=github)](https://github.com/subhajitajodhya-dotcom)
-
----
-
-<div align="center">
-
-⭐ *Built step by step with curiosity and hands-on practice.*
-
-</div>
+**Subhajit Dey** · [GitHub](https://github.com/subhajitajodhya-dotcom)
